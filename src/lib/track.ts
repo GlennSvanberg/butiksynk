@@ -1,12 +1,18 @@
 /**
- * Trackaton custom events — same payload shape as https://www.trackaton.com/track.js
- * (`type: "custom"`). The script does not expose a global API; clicks can also use the
- * `trackaton-on-click` attribute. This helper reads `data-website-id` / `data-endpoint`
- * from the script tag and no-ops when missing (SSR, tests, or script not in the document).
+ * Umami custom events via `window.umami.track` (script in root route head).
+ * No-ops when Umami is unavailable (SSR, tests, or script not loaded).
  */
 
-const TRACK_SCRIPT_SELECTOR =
-  'script[src*="trackaton.com/track.js"][data-website-id][data-endpoint]'
+declare global {
+  interface Window {
+    umami?: {
+      track: (
+        eventName: string,
+        eventData?: Record<string, unknown>,
+      ) => void
+    }
+  }
+}
 
 const DEMO_LOGIN_TRACK_KEY = 'selio:track:pending_demo_login_success'
 
@@ -23,27 +29,6 @@ export type TrackEventProps = {
   login_success?: { demo?: boolean }
   demo_start?: Record<string, never>
   product_created?: Record<string, never>
-}
-
-type TrackConfig = {
-  websiteId: string
-  endpoint: string
-}
-
-function readTrackConfig(): TrackConfig | null {
-  if (typeof document === 'undefined') {
-    return null
-  }
-  const el = document.querySelector(TRACK_SCRIPT_SELECTOR)
-  if (!el) {
-    return null
-  }
-  const websiteId = el.getAttribute('data-website-id')
-  const endpoint = el.getAttribute('data-endpoint')
-  if (!websiteId || !endpoint) {
-    return null
-  }
-  return { websiteId, endpoint }
 }
 
 function technicalMetadata(): Record<string, string> {
@@ -116,12 +101,11 @@ export function trackEvent<TEvent extends TrackEventName>(
   name: TEvent,
   props?: TrackEventProps[TEvent],
 ): void {
-  const config = readTrackConfig()
-  if (!config || typeof window === 'undefined') {
+  if (typeof window === 'undefined' || !window.umami?.track) {
     return
   }
 
-  const metadata = {
+  const metadata: Record<string, unknown> = {
     ...technicalMetadata(),
     ...(props ?? {}),
     ...utmMetadata(),
@@ -130,21 +114,8 @@ export function trackEvent<TEvent extends TrackEventName>(
     referrer: typeof document !== 'undefined' ? document.referrer : '',
   }
 
-  const payload = {
-    websiteId: config.websiteId,
-    type: 'custom',
-    name,
-    metadata,
-  }
-
   try {
-    void fetch(config.endpoint, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      mode: 'cors',
-      body: JSON.stringify(payload),
-      keepalive: true,
-    }).catch(() => {})
+    window.umami.track(name, metadata)
   } catch {
     // ignore
   }

@@ -79,10 +79,9 @@ export const Route = createRootRouteWithContext<{
     ],
     scripts: [
       {
-        src: 'https://www.trackaton.com/track.js',
-        'data-website-id': 'jd7dfbtg0kbmbch4fbrj0g6c5n8g7hef',
-        'data-endpoint': 'https://resolute-orca-949.convex.site/api/e',
-        async: true,
+        src: 'https://umami.glennsvanberg.se/script.js',
+        'data-website-id': '9b472f3f-0f4f-42a3-b5d1-fb134676d42d',
+        defer: true,
       },
     ],
   }),

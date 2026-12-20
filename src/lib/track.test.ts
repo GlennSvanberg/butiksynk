@@ -3,17 +3,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { trackEvent } from './track'
 
 describe('trackEvent', () => {
+  const umamiTrack = vi.fn()
+
   beforeEach(() => {
-    vi.stubGlobal('fetch', vi.fn())
-  })
-
-  afterEach(() => {
-    vi.unstubAllGlobals()
-  })
-
-  function stubDom(script: HTMLScriptElement | null) {
+    umamiTrack.mockClear()
     vi.stubGlobal('document', {
-      querySelector: () => script,
       referrer: 'https://referrer.test/',
     })
     vi.stubGlobal('window', {
@@ -22,42 +16,47 @@ describe('trackEvent', () => {
         href: 'https://selio.test/app/varor',
         pathname: '/app/varor',
       },
+      umami: { track: umamiTrack },
     })
-  }
-
-  it('no-ops when the Trackaton script tag is absent', () => {
-    stubDom(null)
-    trackEvent('login_click')
-    expect(fetch).not.toHaveBeenCalled()
   })
 
-  it('posts a custom event when the script tag is present', () => {
-    const script = {
-      getAttribute: (name: string) => {
-        if (name === 'data-website-id') return 'test-site'
-        if (name === 'data-endpoint') return 'https://example.com/api/e'
-        return null
-      },
-    } as HTMLScriptElement
-    stubDom(script)
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
 
+  it('no-ops when umami is absent', () => {
+    vi.stubGlobal('window', {
+      innerWidth: 1200,
+      location: {
+        href: 'https://selio.test/app/varor',
+        pathname: '/app/varor',
+      },
+    })
+    trackEvent('login_click')
+    expect(umamiTrack).not.toHaveBeenCalled()
+  })
+
+  it('calls umami.track with event name and metadata when umami is present', () => {
     trackEvent('product_created')
 
-    expect(fetch).toHaveBeenCalledWith(
-      'https://example.com/api/e',
+    expect(umamiTrack).toHaveBeenCalledWith(
+      'product_created',
       expect.objectContaining({
-        method: 'POST',
-        keepalive: true,
+        device_type: 'desktop',
+        screen_category: '>=1024',
+        url: 'https://selio.test/app/varor',
+        path: '/app/varor',
+        referrer: 'https://referrer.test/',
       }),
     )
-    const init = vi.mocked(fetch).mock.calls[0]?.[1]
-    const body = JSON.parse(String(init?.body)) as {
-      websiteId: string
-      type: string
-      name: string
-    }
-    expect(body.websiteId).toBe('test-site')
-    expect(body.type).toBe('custom')
-    expect(body.name).toBe('product_created')
+  })
+
+  it('forwards login_success props to umami', () => {
+    trackEvent('login_success', { demo: true })
+
+    expect(umamiTrack).toHaveBeenCalledWith(
+      'login_success',
+      expect.objectContaining({ demo: true }),
+    )
   })
 })
